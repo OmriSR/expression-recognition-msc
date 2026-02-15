@@ -1,0 +1,20 @@
+torch>=2.2
+torchvision>=0.17
+timm>=0.9
+facenet-pytorch>=2.5
+mediapipe>=0.10
+pydantic>=2.5
+pyyaml
+numpy
+pillow
+scikit-learn>=1.4
+matplotlib
+seaborn
+grad-cam
+rich
+einops
+# Dev
+pytest
+ruff
+mypy
+ipykernel

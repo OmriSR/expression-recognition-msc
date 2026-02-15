@@ -1,0 +1,9 @@
+training:
+  seed: 42
+  device: auto
+
+data:
+  image_size: 112
+
+model:
+  num_classes: 3

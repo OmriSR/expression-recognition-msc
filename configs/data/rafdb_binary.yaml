@@ -1,0 +1,19 @@
+data:
+  dataset: rafdb
+  root_dir: data/raw/RAF-DB
+  processed_dir: data/processed/rafdb_binary
+  image_size: 112
+  num_workers: 4
+  label_map:
+    "4": 0   # Happiness -> happy
+    "2": 1   # Fear -> upset
+    "3": 1   # Disgust -> upset
+    "5": 1   # Sadness -> upset
+    "6": 1   # Anger -> upset
+    "7": 2   # Neutral -> neutral
+  exclude_labels:
+    - 1       # Surprise
+  split_ratios:
+    train: 0.8
+    val: 0.1
+    test: 0.1

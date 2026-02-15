@@ -1,0 +1,15 @@
+training:
+  batch_size: 32
+  epochs: 50
+  lr: 0.001
+  weight_decay: 0.0001
+  optimizer: adamw
+  scheduler: cosine
+  warmup_epochs: 5
+  label_smoothing: 0.1
+  use_focal_loss: false
+  focal_gamma: 2.0
+  early_stopping_patience: 10
+  seed: 42
+  device: auto
+  augmentation: medium
