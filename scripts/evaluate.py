@@ -37,7 +37,7 @@ from fer.data.label_map import CLASS_NAMES, EXCLUDED_LABELS, RAFDB_TO_BINARY
 from fer.data.rafdb_dataset import RAFDBDataset
 from fer.data.transforms import get_eval_transforms
 from fer.evaluation.report import generate_report
-from fer.models.backbone_factory import create_backbone
+from fer.models.fer_model import FERModel
 
 # ---------------------------------------------------------------------------
 # Argument parsing
@@ -86,43 +86,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 # ---------------------------------------------------------------------------
-# Model construction helpers
-# ---------------------------------------------------------------------------
-
-
-class FERClassifier(torch.nn.Module):
-    """Simple classification head on top of a timm backbone.
-
-    Architecture mirrors the model described in decisions/006-model-architecture::
-
-        backbone -> dropout -> linear(backbone_dim, projection_dim) -> relu
-                 -> dropout -> linear(projection_dim, num_classes)
-    """
-
-    def __init__(
-        self,
-        backbone_name: str,
-        num_classes: int,
-        projection_dim: int = 128,
-        dropout: float = 0.3,
-        pretrained: bool = False,
-    ) -> None:
-        super().__init__()
-        self.backbone, num_features = create_backbone(backbone_name, pretrained=pretrained)
-        self.head = torch.nn.Sequential(
-            torch.nn.Dropout(p=dropout),
-            torch.nn.Linear(num_features, projection_dim),
-            torch.nn.ReLU(inplace=True),
-            torch.nn.Dropout(p=dropout),
-            torch.nn.Linear(projection_dim, num_classes),
-        )
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        features = self.backbone(x)
-        return self.head(features)
-
-
-# ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
 
@@ -148,13 +111,8 @@ def main(argv: list[str] | None = None) -> int:
 
     # ── Model ────────────────────────────────────────────────────────────
     print(f"Building model: {cfg.model.backbone} ({cfg.model.num_classes} classes)")
-    model = FERClassifier(
-        backbone_name=cfg.model.backbone,
-        num_classes=cfg.model.num_classes,
-        projection_dim=cfg.model.projection_dim,
-        dropout=cfg.model.dropout,
-        pretrained=False,  # Weights will be loaded from checkpoint.
-    )
+    cfg.model.pretrained = False  # weights loaded from checkpoint
+    model = FERModel.from_config(cfg.model)
 
     # ── Checkpoint ───────────────────────────────────────────────────────
     checkpoint_path = args.checkpoint

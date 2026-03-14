@@ -30,7 +30,7 @@ from PIL import Image
 from torch.utils.data import Dataset
 
 # Name of the label file as shipped with RAF-DB (typo preserved).
-_LABEL_FILE = "list_patition_lable.txt"
+_LABEL_FILE = "list_patition_label.txt"
 
 
 class RAFDBDataset(Dataset):
@@ -94,7 +94,8 @@ class RAFDBDataset(Dataset):
                 if raw_label in self.exclude_labels:
                     continue
                 new_label = self.label_map[raw_label]
-                image_path = self.image_dir / filename
+                stem = Path(filename).stem
+                image_path = self.image_dir / f"{stem}_aligned.jpg"
                 self.samples.append((image_path, new_label))
 
     # ------------------------------------------------------------------
