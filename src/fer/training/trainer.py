@@ -14,7 +14,18 @@ from fer.training.callbacks import EarlyStopping, ModelCheckpoint
 from fer.utils.mps_utils import safe_to_device
 
 try:
-    import rich  # noqa: F401
+    from rich.console import Console
+    from rich.live import Live
+    from rich.progress import (
+        BarColumn,
+        Progress,
+        SpinnerColumn,
+        TaskID,
+        TextColumn,
+        TimeElapsedColumn,
+        TimeRemainingColumn,
+    )
+    from rich.table import Table
 
     _HAS_RICH = True
 except ImportError:
@@ -116,7 +127,11 @@ class Trainer:
     # Per-epoch methods
     # ------------------------------------------------------------------
 
-    def train_one_epoch(self) -> dict[str, float]:
+    def train_one_epoch(
+        self,
+        progress: "Progress | None" = None,
+        batch_task: "TaskID | None" = None,
+    ) -> dict[str, float]:
         """Run one full pass over the training set.
 
         Returns:
@@ -141,6 +156,9 @@ class Trainer:
             total_loss += loss.item()
             total_acc += _accuracy(logits.detach(), targets.detach())
             num_batches += 1
+
+            if progress is not None and batch_task is not None:
+                progress.advance(batch_task)
 
         n = max(num_batches, 1)
         return {"loss": total_loss / n, "accuracy": total_acc / n}
@@ -198,28 +216,24 @@ class Trainer:
             "val_acc": [],
         }
 
+        if _HAS_RICH:
+            return self._fit_rich(history)
+        return self._fit_plain(history)
+
+    def _fit_plain(self, history: dict[str, list[float]]) -> dict[str, list[float]]:
         for epoch in range(1, self.num_epochs + 1):
-            # --- Train ---
             train_metrics = self.train_one_epoch()
-
-            # --- Validate ---
             val_metrics = self.validate()
-
-            # --- Scheduler step ---
             if self.scheduler is not None:
                 self.scheduler.step()
 
-            # --- Record history ---
             history["train_loss"].append(train_metrics["loss"])
             history["train_acc"].append(train_metrics["accuracy"])
             history["val_loss"].append(val_metrics["loss"])
             history["val_acc"].append(val_metrics["accuracy"])
 
-            # --- Callbacks ---
             if self._checkpointer is not None:
-                ckpt = self._checkpointer.step(
-                    val_metrics["accuracy"], self.model, epoch
-                )
+                ckpt = self._checkpointer.step(val_metrics["accuracy"], self.model, epoch)
                 if ckpt is not None:
                     print(f"  Checkpoint saved -> {ckpt}")
 
@@ -227,7 +241,6 @@ class Trainer:
             if self._early_stopping is not None:
                 should_stop = self._early_stopping.step(val_metrics["loss"])
 
-            # --- Progress ---
             _print_epoch(
                 epoch=epoch,
                 num_epochs=self.num_epochs,
@@ -244,4 +257,84 @@ class Trainer:
                 )
                 break
 
+        return history
+
+    def _fit_rich(self, history: dict[str, list[float]]) -> dict[str, list[float]]:
+        console = Console()
+        table = Table(title="Training History", show_header=True, header_style="bold cyan")
+        table.add_column("Epoch", justify="right", style="dim", width=6)
+        table.add_column("train_loss", justify="right")
+        table.add_column("val_loss", justify="right")
+        table.add_column("val_acc", justify="right")
+        table.add_column("LR", justify="right")
+        table.add_column("Status", justify="left")
+
+        progress = Progress(
+            SpinnerColumn(),
+            TextColumn("[progress.description]{task.description}"),
+            BarColumn(),
+            TextColumn("{task.completed}/{task.total}"),
+            TimeElapsedColumn(),
+            TimeRemainingColumn(),
+            console=console,
+            transient=False,
+        )
+
+        epoch_task = progress.add_task("Epochs", total=self.num_epochs)
+
+        with Live(progress, console=console, refresh_per_second=10):
+            for epoch in range(1, self.num_epochs + 1):
+                progress.update(
+                    epoch_task,
+                    description=f"Epoch {epoch}/{self.num_epochs}",
+                )
+
+                batch_task = progress.add_task(
+                    "  Batches", total=len(self.train_loader)
+                )
+                train_metrics = self.train_one_epoch(progress=progress, batch_task=batch_task)
+                progress.remove_task(batch_task)
+
+                val_metrics = self.validate()
+
+                if self.scheduler is not None:
+                    self.scheduler.step()
+
+                history["train_loss"].append(train_metrics["loss"])
+                history["train_acc"].append(train_metrics["accuracy"])
+                history["val_loss"].append(val_metrics["loss"])
+                history["val_acc"].append(val_metrics["accuracy"])
+
+                is_best = False
+                if self._checkpointer is not None:
+                    ckpt = self._checkpointer.step(val_metrics["accuracy"], self.model, epoch)
+                    if ckpt is not None:
+                        is_best = True
+
+                should_stop = False
+                if self._early_stopping is not None:
+                    should_stop = self._early_stopping.step(val_metrics["loss"])
+
+                if should_stop:
+                    status = "[bold red]ES[/bold red]"
+                elif is_best:
+                    status = "[bold green]✓ best[/bold green]"
+                else:
+                    status = "—"
+
+                table.add_row(
+                    str(epoch),
+                    f"{train_metrics['loss']:.4f}",
+                    f"{val_metrics['loss']:.4f}",
+                    f"{val_metrics['accuracy']:.4f}",
+                    f"{self._current_lr():.2e}",
+                    status,
+                )
+
+                progress.advance(epoch_task)
+
+                if should_stop:
+                    break
+
+        console.print(table)
         return history
