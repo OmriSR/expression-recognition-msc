@@ -87,11 +87,8 @@ def _build_datamodule(cfg: FERConfig):
         from fer.data.datamodule import RAFDBDataModule  # type: ignore[import]
 
         dm = RAFDBDataModule(
-            root_dir=cfg.data.root_dir,
-            processed_dir=cfg.data.processed_dir,
-            image_size=cfg.data.image_size,
+            config=cfg.data,
             batch_size=cfg.training.batch_size,
-            num_workers=cfg.data.num_workers,
             augmentation=cfg.training.augmentation,
         )
         dm.setup()
