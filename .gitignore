@@ -6,6 +6,10 @@ data/processed/
 
 # Experiments
 experiments/runs/
+experiments/*/checkpoints/
+
+# Private data
+data/private/
 
 # Python
 __pycache__/
